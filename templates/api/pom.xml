@@ -7,14 +7,14 @@
     <!-- This file is generated automatically! Do not edit! -->
     <!-- For further information, please refer to https://github.com/jcefmaven/jcefmaven -->
 
-    <groupId>me.friwi</groupId>
+    <groupId>io.github.voidmaster000.navix</groupId>
     <artifactId>jcef-api</artifactId>
     <version>{release_tag}</version>
 
     <packaging>jar</packaging>
-    <name>JCef API</name>
-    <description>This package provides a Java API for the Chromium Embedded Framework</description>
-    <url>https://github.com/chromiumembedded/java-cef/</url>
+    <name>JCef API (Navix accelerated-paint build)</name>
+    <description>Java API for the Chromium Embedded Framework, built from the pinned accelerated-paint JCEF revision</description>
+    <url>https://github.com/voidmaster000/jcefmaven</url>
 
     <licenses>
         <license>
@@ -46,14 +46,14 @@
 
     <issueManagement>
         <system>GitHub Issues</system>
-        <url>https://github.com/jcefmaven/jcefmaven/issues</url>
+        <url>https://github.com/voidmaster000/jcefmaven/issues</url>
     </issueManagement>
 
     <scm>
-        <connection>scm:git:https://github.com/chromiumembedded/java-cef</connection>
-        <developerConnection>scm:git:https://github.com/chromiumembedded/java-cef</developerConnection>
+        <connection>scm:git:https://github.com/CCBlueX/java-cef</connection>
+        <developerConnection>scm:git:https://github.com/CCBlueX/java-cef</developerConnection>
         <tag>HEAD</tag>
-        <url>https://github.com/chromiumembedded/java-cef</url>
+        <url>https://github.com/CCBlueX/java-cef</url>
     </scm>
     
     <dependencies>

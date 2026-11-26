@@ -7,14 +7,14 @@
     <!-- This file is generated automatically! Do not edit! -->
     <!-- For further information, please refer to https://github.com/jcefmaven/jcefmaven -->
 
-    <groupId>me.friwi</groupId>
+    <groupId>io.github.voidmaster000.navix</groupId>
     <artifactId>jcefmaven</artifactId>
     <version>{mvn_version}</version>
 
     <packaging>jar</packaging>    
-    <name>JCef Maven</name>
-    <description>This package provides wrappers to initialize the Java Chromium Embedded Framework</description>
-    <url>https://github.com/jcefmaven/jcefmaven/</url>
+    <name>JCef Maven (Navix accelerated-paint build)</name>
+    <description>Wrapper to initialize the Java Chromium Embedded Framework from the pinned accelerated-paint build</description>
+    <url>https://github.com/voidmaster000/jcefmaven/</url>
     
     <licenses>
         <license>
@@ -36,10 +36,10 @@
     </developers>
     
     <scm>
-        <connection>scm:git:https://github.com/jcefmaven/jcefmaven</connection>
-        <developerConnection>scm:git:https://github.com/jcefmaven/jcefmaven</developerConnection>
+        <connection>scm:git:https://github.com/voidmaster000/jcefmaven</connection>
+        <developerConnection>scm:git:https://github.com/voidmaster000/jcefmaven</developerConnection>
         <tag>HEAD</tag>
-        <url>https://github.com/jcefmaven/jcefmaven</url>
+        <url>https://github.com/voidmaster000/jcefmaven</url>
     </scm>
 
     <properties>

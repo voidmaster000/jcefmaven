@@ -73,8 +73,11 @@ public class CefAppBuilder {
         jcefArgs.addAll(DEFAULT_JCEF_ARGS);
         cefSettings = DEFAULT_CEF_SETTINGS.clone();
         mirrors = new ArrayList<>();
-        mirrors.add("https://github.com/jcefmaven/jcefmaven/releases/download/{mvn_version}/jcef-natives-{platform}-{tag}.jar");
-        mirrors.add("https://repo.maven.apache.org/maven2/me/friwi/jcef-natives-{platform}/{tag}/jcef-natives-{platform}-{tag}.jar");
+        // Navix fork: default mirror points at this fork's releases, which are built from the
+        // pinned accelerated-paint JCEF revision. The Maven Central fallback of upstream is
+        // intentionally removed so that a broken install can never silently fall back to a
+        // different (non-accelerated) JCEF build.
+        mirrors.add("https://github.com/voidmaster000/jcefmaven/releases/download/{mvn_version}/jcef-natives-{platform}-{tag}.jar");
     }
 
     /**

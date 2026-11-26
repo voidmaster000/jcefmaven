@@ -1,0 +1,170 @@
+name: build-maven-artifacts
+
+# Navix addition: turns a JCEF binary distribution (from the jcefbuild fork) into
+# Maven artifacts for the pinned accelerated-paint build.
+#
+# - Large native bundle -> GitHub Release tagged with the wrapper version.
+# - Wrapper / API / JOGL natives -> static Maven repository on the `maven` branch.
+#
+# Upstream `maven-release.yml` (Maven Central + GPG) is intentionally not used.
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_meta:
+        description: 'URL of the jcefbuild build_meta.json'
+        required: true
+        default: 'https://github.com/voidmaster000/jcefbuild/releases/download/1.0.1/build_meta.json'
+      mvn_version:
+        description: 'Wrapper version (CEF version + -apN suffix)'
+        required: true
+        default: '152.0.6-ap1'
+
+jobs:
+  build-maven-artifacts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generate artifacts (Docker, upstream script)
+        run: |
+          chmod +x generate_artifacts.sh
+          ./generate_artifacts.sh "${{ github.event.inputs.build_meta }}" "${{ github.event.inputs.mvn_version }}"
+
+      - name: Add JOGL/gluegen natives from the JCEF distribution
+        run: |
+          set -euo pipefail
+          . scripts/set_build_info.sh "${{ github.event.inputs.build_meta }}" "${{ github.event.inputs.mvn_version }}"
+          curl -sL -o /tmp/jcef.tar.gz "$download_url_windows_amd64"
+          mkdir -p /tmp/jcefdist
+          tar -xzf /tmp/jcef.tar.gz -C /tmp/jcefdist \
+            bin/jogl-all-natives-windows-amd64.jar \
+            bin/gluegen-rt-natives-windows-amd64.jar
+
+          for artifact in jogl-all-natives-windows-amd64 gluegen-rt-natives-windows-amd64; do
+            version=2.4.0
+            cp "/tmp/jcefdist/bin/$artifact.jar" "out/$artifact-$version.jar"
+            cat > "out/$artifact-$version.pom" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <project xmlns="http://maven.apache.org/POM/4.0.0"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+              <modelVersion>4.0.0</modelVersion>
+              <groupId>io.github.voidmaster000.navix</groupId>
+              <artifactId>$artifact</artifactId>
+              <version>$version</version>
+              <packaging>jar</packaging>
+              <name>JOGL natives for $artifact (from the JCEF distribution)</name>
+              <description>JOGL $version native libraries bundled with the pinned JCEF Windows distribution</description>
+              <url>https://github.com/voidmaster000/jcefmaven</url>
+              <licenses>
+                  <license>
+                      <name>BSD-2/BSD-3 License</name>
+                      <url>https://jogamp.org/</url>
+                  </license>
+              </licenses>
+          </project>
+          EOF
+          done
+
+      - name: Verify generated artifacts
+        run: |
+          set -euo pipefail
+          ls -la out
+          for required in \
+            jcefmaven-${{ github.event.inputs.mvn_version }}.jar \
+            jcefmaven-${{ github.event.inputs.mvn_version }}.pom; do
+            test -f "out/$required" || { echo "missing $required"; exit 1; }
+          done
+          API_JAR=$(ls out/jcef-api-*.jar | grep -v sources | grep -v javadoc | head -n1)
+          unzip -l "$API_JAR" | grep -q 'org/cef/handler/CefAcceleratedPaintInfoWin.class'
+          unzip -l "$API_JAR" | grep -q 'org/cef/browser/CefSharedTexture_N.class'
+          NATIVES_JAR=$(ls out/jcef-natives-windows-amd64-*.jar | head -n1)
+          unzip -l "$NATIVES_JAR" | grep -q 'jcef-natives-windows-amd64-.*\.tar\.gz'
+          echo "API=$API_JAR"; echo "NATIVES=$NATIVES_JAR"
+
+      - name: Create release and upload native bundle
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="${{ github.event.inputs.mvn_version }}"
+          mkdir -p release_assets
+          mv out/jcef-natives-* release_assets/
+
+          cat > release_notes.md <<'NOTES'
+          Navix accelerated-paint build.
+
+          - JCEF source: `c0adcdfe516ef3a9ea40656c3b415f0d06f4636e` (CCBlueX/java-cef, PR #547 JOGL accelerated paint)
+          - CEF: `152.0.6+g708dc14+chromium-152.0.7977.83`
+          - Maven coordinates are published from the `maven` branch of this repository.
+          NOTES
+          echo "- jcefbuild metadata: ${{ github.event.inputs.build_meta }}" >> release_notes.md
+          echo "- Built by: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}" >> release_notes.md
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists, reusing it."
+          else
+            gh release create "$TAG" --title "JCEF Maven $TAG (accelerated paint)" --notes-file release_notes.md
+          fi
+
+          (cd release_assets && sha256sum -- * > SHA256SUMS)
+          gh release upload "$TAG" release_assets/* --clobber
+
+      - name: Publish static Maven repository
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/mavenrepo
+          mkdir -p /tmp/mavenrepo
+          cd /tmp/mavenrepo
+          git init -q
+          git remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${{ github.repository }}.git"
+          if git fetch -q --depth=1 origin maven; then
+            git checkout -q -B maven FETCH_HEAD
+          else
+            git checkout -q --orphan maven
+            git rm -rq --cached . || true
+          fi
+          cd "$GITHUB_WORKSPACE"
+          python3 scripts/publish_static_repo.py out /tmp/mavenrepo
+          cd /tmp/mavenrepo
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No repository changes."
+          else
+            git commit -q -m "maven: ${{ github.event.inputs.mvn_version }}"
+            git push -q origin maven
+          fi
+
+      - name: Upload small artifacts to the release as well
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p small_assets
+          cp out/*.jar out/*.pom small_assets/
+          (cd small_assets && sha256sum -- * > SHA256SUMS)
+          gh release upload "${{ github.event.inputs.mvn_version }}" small_assets/* --clobber
+
+      - name: Summary
+        run: |
+          {
+            echo "## Maven artifacts for ${{ github.event.inputs.mvn_version }}"
+            echo ""
+            echo "Static repository: https://raw.githubusercontent.com/${{ github.repository }}/maven/"
+            echo ""
+            echo "| artifact | version |"
+            echo "|---|---|"
+            for pom in out/*.pom; do
+              echo "| $(basename "$pom" .pom) | |"
+            done
+            echo ""
+            echo "Native bundle: see release \`${{ github.event.inputs.mvn_version }}\`."
+          } >> "$GITHUB_STEP_SUMMARY"
